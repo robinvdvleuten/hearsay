@@ -8,7 +8,7 @@ hearsay is a Go package that finds a provider's IMAP and CalDAV servers from an 
 - **Encrypted only.** Every URL it follows is HTTPS, a redirect to plain HTTP is refused, and only IMAP servers that use TLS or STARTTLS are returned. Plain HTTP is allowed to this machine only, for tests.
 - **Lookups only.** No login is tried and the email address is never sent. Mozilla's ISPDB is asked for the domain, and `SkipISPDB` turns that off.
 - **Says where each answer came from,** so you can tell the user that a server is a guess.
-- **Bounded.** Each request has a timeout, redirects stop after five hops, and an autoconfig file is read up to 1 MiB.
+- **Bounded.** Each request has a timeout, at most five redirects are followed, and an autoconfig file is read up to 1 MiB.
 - **Testable.** The DNS resolver and HTTP transport are yours to replace, and its own tests never touch the network.
 - **No dependencies** outside the standard library.
 

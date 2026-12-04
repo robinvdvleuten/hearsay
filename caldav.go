@@ -65,9 +65,10 @@ func (o Options) caldavFromDNS(ctx context.Context, domain string) (string, erro
 // because some servers only redirect that. Following more would leave the DAV
 // path: Radicale's root redirects GET to its web interface. From there on,
 // PROPFIND follows redirects and tells a DAV server from a website that answers
-// anything with a page.
+// anything with a page. All redirects together count towards maxHops.
 func (o Options) davEndpoint(ctx context.Context, start string) (string, error) {
 	current := start
+	hops := 0
 	if strings.HasSuffix(start, wellKnownCalDAV) {
 		_, next, err := o.probe(ctx, http.MethodGet, current)
 		if err != nil {
@@ -75,9 +76,10 @@ func (o Options) davEndpoint(ctx context.Context, start string) (string, error) 
 		}
 		if next != "" {
 			current = next
+			hops++
 		}
 	}
-	for range maxHops {
+	for ; hops <= maxHops; hops++ {
 		status, next, err := o.probe(ctx, "PROPFIND", current)
 		if err != nil {
 			return "", err

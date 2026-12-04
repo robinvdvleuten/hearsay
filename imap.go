@@ -69,7 +69,7 @@ func (o Options) fetchAutoconfig(ctx context.Context, target, email string) (IMA
 		return IMAP{}, err
 	}
 	client := o.client(func(req *http.Request, via []*http.Request) error {
-		if len(via) >= maxHops {
+		if len(via) > maxHops {
 			return errors.New("too many redirects")
 		}
 		return checkURL(req.URL)

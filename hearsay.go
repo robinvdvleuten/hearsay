@@ -52,6 +52,7 @@ const (
 // DefaultTimeout bounds each HTTP request when Options.Timeout is zero.
 const DefaultTimeout = 5 * time.Second
 
+// maxHops is how many redirects one lookup follows.
 const maxHops = 5
 
 // ErrNotFound means no source knew the service, or the email address has no

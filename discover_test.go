@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +79,20 @@ func toServer(server *httptest.Server) http.RoundTripper {
 func autoconfigXML(server string) string {
 	return `<?xml version="1.0"?>
 <clientConfig version="1.1"><emailProvider id="example.org"><domain>example.org</domain>` + server + `</emailProvider></clientConfig>`
+}
+
+// redirectChain makes "METHOD origin+path" redirect hops times, through
+// origin/hop1 and on, before the last URL gives last.
+func redirectChain(method, origin, path string, hops int, last response) map[string]response {
+	routes := map[string]response{}
+	current := origin + path
+	for i := range hops {
+		next := "/hop" + strconv.Itoa(i+1)
+		routes[method+" "+current] = response{status: http.StatusFound, location: next}
+		current = origin + next
+	}
+	routes[method+" "+current] = last
+	return routes
 }
 
 const sslServer = `<incomingServer type="imap"><hostname>imap.%EMAILDOMAIN%</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username></incomingServer>`
@@ -180,6 +195,12 @@ func TestDiscoverCalDAVOrder(t *testing.T) {
 			wantSource: SourceWellKnown,
 		},
 		{
+			name:       "five redirects are followed",
+			routes:     redirectChain("PROPFIND", "https://example.org", "/.well-known/caldav", 5, response{status: http.StatusMultiStatus}),
+			want:       "https://example.org/hop5",
+			wantSource: SourceWellKnown,
+		},
+		{
 			name: "PROPFIND redirects are followed",
 			routes: map[string]response{
 				"GET https://example.org/.well-known/caldav": {status: http.StatusFound, location: "/dav"},
@@ -211,6 +232,11 @@ func TestDiscoverCalDAVOrder(t *testing.T) {
 }
 
 func TestDiscoverCalDAVFailures(t *testing.T) {
+	gotHop := map[string]response{"GET https://example.org/.well-known/caldav": {status: http.StatusFound, location: "/start"}}
+	for key, route := range redirectChain("PROPFIND", "https://example.org", "/start", 5, response{status: http.StatusMultiStatus}) {
+		gotHop[key] = route
+	}
+
 	tests := []struct {
 		name   string
 		routes map[string]response
@@ -227,6 +253,8 @@ func TestDiscoverCalDAVFailures(t *testing.T) {
 		{"a redirect without a Location is an answer", map[string]response{
 			"PROPFIND https://example.org/.well-known/caldav": {status: http.StatusMovedPermanently},
 		}, "not a DAV server: status 301"},
+		{"six redirects are too many", redirectChain("PROPFIND", "https://example.org", "/.well-known/caldav", 6, response{status: http.StatusMultiStatus}), "too many redirects"},
+		{"the GET hop counts towards the limit", gotHop, "too many redirects"},
 	}
 
 	for _, tt := range tests {
@@ -273,6 +301,21 @@ func TestDiscoverIMAPOrder(t *testing.T) {
 			wantSecurity: SecurityTLS,
 			wantUsername: "me",
 			wantSource:   SourceAutoconfig,
+		},
+		{
+			name:         "five autoconfig redirects are followed",
+			routes:       redirectChain("GET", "https://autoconfig.example.org", "/mail/config-v1.1.xml", 5, response{status: http.StatusOK, body: autoconfigXML(sslServer)}),
+			wantAddr:     "imap.example.org:993",
+			wantSecurity: SecurityTLS,
+			wantUsername: "me",
+			wantSource:   SourceAutoconfig,
+		},
+		{
+			name:         "six autoconfig redirects are too many",
+			routes:       redirectChain("GET", "https://autoconfig.example.org", "/mail/config-v1.1.xml", 6, response{status: http.StatusOK, body: autoconfigXML(sslServer)}),
+			wantAddr:     "imap.example.org:993",
+			wantSecurity: SecurityTLS,
+			wantSource:   SourceGuess,
 		},
 		{
 			name:         "well-known autoconfig is next",
