@@ -26,9 +26,6 @@ func DiscoverCalDAV(ctx context.Context, email string, opts Options) (CalDAV, er
 	if base, err := opts.caldavFromDNS(ctx, domain); err == nil {
 		return CalDAV{URL: base, Source: SourceDNS}, nil
 	}
-	if err := ctx.Err(); err != nil {
-		return CalDAV{}, err
-	}
 	if base, err := opts.davEndpoint(ctx, "https://"+domain+wellKnownCalDAV); err == nil {
 		return CalDAV{URL: base, Source: SourceWellKnown}, nil
 	}

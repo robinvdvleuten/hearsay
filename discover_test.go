@@ -463,7 +463,8 @@ func TestDiscoverRejectsBadDomains(t *testing.T) {
 }
 
 func TestDiscoverStopsWhenCancelled(t *testing.T) {
-	d, _ := newOptions(t, fakeResolver{}, nil)
+	// fakeResolver ignores the context, so only discovery itself can stop.
+	d, _ := newOptions(t, fakeResolver{srv: map[string][]*net.SRV{"_imaps._tcp.example.org": {{Target: "srv.example.org.", Port: 993}}}}, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 

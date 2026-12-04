@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -30,34 +31,30 @@ func DiscoverIMAP(ctx context.Context, email string, opts Options) (IMAP, error)
 		return IMAP{Addr: net.JoinHostPort(p.imapHost, implicitTLSPort), Security: SecurityTLS, Source: SourcePreset}, nil
 	}
 
-	sources := []struct {
+	type autoconfigSource struct {
 		url    string
 		source Source
-	}{
+	}
+	sources := []autoconfigSource{
 		{"https://autoconfig." + domain + "/mail/config-v1.1.xml", SourceAutoconfig},
 		{"https://" + domain + "/.well-known/autoconfig/mail/config-v1.1.xml", SourceAutoconfig},
 	}
 	if !opts.SkipISPDB {
-		sources = append(sources, struct {
-			url    string
-			source Source
-		}{"https://autoconfig.thunderbird.net/v1.1/" + url.PathEscape(domain), SourceISPDB})
+		sources = append(sources, autoconfigSource{"https://autoconfig.thunderbird.net/v1.1/" + url.PathEscape(domain), SourceISPDB})
 	}
 	for _, source := range sources {
-		if found, ok := opts.fetchAutoconfig(ctx, source.url, email); ok {
+		if found, err := opts.fetchAutoconfig(ctx, source.url, email); err == nil {
 			found.Source = source.source
 			return found, nil
 		}
-		if err := ctx.Err(); err != nil {
-			return IMAP{}, err
-		}
 	}
 
-	if host, port, err := opts.lookupSRV(ctx, "imaps", domain); err == nil {
-		return IMAP{Addr: net.JoinHostPort(host, port), Security: SecurityTLS, Source: SourceDNS}, nil
-	}
+	host, port, srvErr := opts.lookupSRV(ctx, "imaps", domain)
 	if err := ctx.Err(); err != nil {
 		return IMAP{}, err
+	}
+	if srvErr == nil {
+		return IMAP{Addr: net.JoinHostPort(host, port), Security: SecurityTLS, Source: SourceDNS}, nil
 	}
 	return IMAP{
 		Addr:     net.JoinHostPort("imap."+domain, implicitTLSPort),
@@ -66,12 +63,10 @@ func DiscoverIMAP(ctx context.Context, email string, opts Options) (IMAP, error)
 	}, nil
 }
 
-// fetchAutoconfig reports false on any failure: a missing or broken file just
-// means trying the next source.
-func (o Options) fetchAutoconfig(ctx context.Context, target, email string) (IMAP, bool) {
+func (o Options) fetchAutoconfig(ctx context.Context, target, email string) (IMAP, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return IMAP{}, false
+		return IMAP{}, err
 	}
 	client := o.client(func(req *http.Request, via []*http.Request) error {
 		if len(via) >= maxHops {
@@ -81,22 +76,21 @@ func (o Options) fetchAutoconfig(ctx context.Context, target, email string) (IMA
 	})
 	resp, err := client.Do(req)
 	if err != nil {
-		return IMAP{}, false
+		return IMAP{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return IMAP{}, false
+		return IMAP{}, fmt.Errorf("autoconfig: status %d", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAutoconfigBytes))
 	if err != nil {
-		return IMAP{}, false
+		return IMAP{}, err
 	}
 	return parseAutoconfig(data, email)
 }
 
-// parseAutoconfig reads Thunderbird's autoconfig format, taking the first IMAP
-// server that encrypts its connection.
-func parseAutoconfig(data []byte, email string) (IMAP, bool) {
+// parseAutoconfig reads Thunderbird's autoconfig format.
+func parseAutoconfig(data []byte, email string) (IMAP, error) {
 	var config struct {
 		Servers []struct {
 			Type     string `xml:"type,attr"`
@@ -107,7 +101,7 @@ func parseAutoconfig(data []byte, email string) (IMAP, bool) {
 		} `xml:"emailProvider>incomingServer"`
 	}
 	if err := xml.Unmarshal(data, &config); err != nil {
-		return IMAP{}, false
+		return IMAP{}, err
 	}
 
 	local, domain, _ := strings.Cut(email, "@")
@@ -130,7 +124,7 @@ func parseAutoconfig(data []byte, email string) (IMAP, bool) {
 			Addr:     net.JoinHostPort(host, strconv.Itoa(server.Port)),
 			Security: security,
 			Username: expand.Replace(server.Username),
-		}, true
+		}, nil
 	}
-	return IMAP{}, false
+	return IMAP{}, errors.New("autoconfig: no encrypted IMAP server")
 }
