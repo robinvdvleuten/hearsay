@@ -10,8 +10,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/robinvdvleuten/hearsay/internal/transport"
 )
 
 // DiscoverIMAP tries a preset, the provider's autoconfig file, Mozilla's ISPDB
@@ -74,7 +72,7 @@ func (o Options) fetchAutoconfig(ctx context.Context, target, email string) (IMA
 		if len(via) >= maxHops {
 			return errors.New("too many redirects")
 		}
-		return transport.CheckURL(req.URL)
+		return checkURL(req.URL)
 	})
 	resp, err := client.Do(req)
 	if err != nil {

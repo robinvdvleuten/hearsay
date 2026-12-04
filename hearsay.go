@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -143,6 +144,29 @@ func (o Options) client(checkRedirect func(*http.Request, []*http.Request) error
 		timeout = DefaultTimeout
 	}
 	return &http.Client{Transport: o.Transport, Timeout: timeout, CheckRedirect: checkRedirect}
+}
+
+// checkURL is the rule every URL discovery follows must pass: encrypted, or
+// to this machine.
+func checkURL(u *url.URL) error {
+	switch {
+	case u.Scheme == "https":
+		return nil
+	case u.Scheme == "http" && isLoopback(u.Hostname()):
+		return nil
+	case u.Scheme == "http":
+		return fmt.Errorf("connect to %s: unencrypted connections are only allowed on loopback", u.Hostname())
+	default:
+		return fmt.Errorf("unsupported URL scheme %q", u.Scheme)
+	}
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // lookupSRV returns the best host and port for a service. net.Resolver sorts

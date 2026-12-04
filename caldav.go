@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-
-	"github.com/robinvdvleuten/hearsay/internal/transport"
 )
 
 const wellKnownCalDAV = "/.well-known/caldav"
@@ -111,7 +109,7 @@ func (o Options) probe(ctx context.Context, method, target string) (int, string,
 	if err != nil {
 		return 0, "", err
 	}
-	if err := transport.CheckURL(location); err != nil {
+	if err := checkURL(location); err != nil {
 		return 0, "", err
 	}
 	return resp.StatusCode, location.String(), nil

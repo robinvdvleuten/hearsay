@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -590,5 +591,32 @@ func TestTimeoutBoundsEachRequest(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Errorf("took %v, want the 50ms timeout to end it", elapsed)
+	}
+}
+
+func TestCheckURL(t *testing.T) {
+	tests := map[string]bool{
+		"https://dav.example.org/":      true,
+		"http://127.0.0.1:5232/":        true,
+		"http://127.0.0.53/":            true,
+		"http://localhost:5232/":        true,
+		"http://[::1]:5232/":            true,
+		"http://dav.example.org/":       false,
+		"http://localhost.evil.org":     false,
+		"http://127.0.0.1.example.org/": false,
+		"http://192.0.2.1/":             false,
+		"http:///":                      false,
+		"ftp://dav.example.org/":        false,
+		"dav.example.org":               false,
+	}
+
+	for raw, want := range tests {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := checkURL(u) == nil; got != want {
+			t.Errorf("checkURL(%q) allowed = %v, want %v", raw, got, want)
+		}
 	}
 }
