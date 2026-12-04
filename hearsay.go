@@ -65,7 +65,9 @@ var ErrNotFound = errors.New("could not be discovered")
 
 var hostnamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 
-// Resolver is the part of net.Resolver that discovery uses.
+// Resolver is the part of net.Resolver that discovery uses. LookupSRV must
+// return the records sorted the way net.Resolver does: discovery takes the
+// first usable one.
 type Resolver interface {
 	LookupSRV(ctx context.Context, service, proto, name string) (string, []*net.SRV, error)
 	LookupTXT(ctx context.Context, name string) ([]string, error)
@@ -169,8 +171,7 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// lookupSRV returns the best host and port for a service. net.Resolver sorts
-// the records by priority.
+// lookupSRV returns the best host and port for a service.
 func (o Options) lookupSRV(ctx context.Context, service, domain string) (string, error) {
 	_, records, err := o.resolver().LookupSRV(ctx, service, "tcp", domain)
 	if err != nil {
