@@ -324,6 +324,13 @@ func TestDiscoverIMAPOrder(t *testing.T) {
 			wantSource:   SourceDNS,
 		},
 		{
+			name:         "SRV on port 443 keeps the port",
+			resolver:     fakeResolver{srv: map[string][]*net.SRV{"_imaps._tcp.example.org": {{Target: "srv.example.org.", Port: 443}}}},
+			wantAddr:     "srv.example.org:443",
+			wantSecurity: SecurityTLS,
+			wantSource:   SourceDNS,
+		},
+		{
 			name:         "then a guess",
 			wantAddr:     "imap.example.org:993",
 			wantSecurity: SecurityTLS,

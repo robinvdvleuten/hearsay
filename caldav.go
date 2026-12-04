@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 )
@@ -38,9 +39,12 @@ func DiscoverCalDAV(ctx context.Context, email string, opts Options) (CalDAV, er
 }
 
 func (o Options) caldavFromDNS(ctx context.Context, domain string) (string, error) {
-	host, err := o.lookupSRV(ctx, "caldavs", domain)
+	host, port, err := o.lookupSRV(ctx, "caldavs", domain)
 	if err != nil {
 		return "", err
+	}
+	if port != "443" {
+		host = net.JoinHostPort(host, port)
 	}
 	path := wellKnownCalDAV
 	// A missing TXT record is normal: the path is then the well-known one.

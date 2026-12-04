@@ -48,8 +48,8 @@ func DiscoverIMAP(ctx context.Context, email string, opts Options) (IMAP, error)
 		}
 	}
 
-	if host, err := opts.lookupSRV(ctx, "imaps", domain); err == nil {
-		return IMAP{Addr: host, Security: SecurityTLS, Source: SourceDNS}, nil
+	if host, port, err := opts.lookupSRV(ctx, "imaps", domain); err == nil {
+		return IMAP{Addr: net.JoinHostPort(host, port), Security: SecurityTLS, Source: SourceDNS}, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return IMAP{}, err

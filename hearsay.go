@@ -55,7 +55,6 @@ const DefaultTimeout = 5 * time.Second
 const (
 	maxHops            = 5
 	maxAutoconfigBytes = 1 << 20
-	httpsPort          = 443
 	implicitTLSPort    = "993"
 )
 
@@ -171,24 +170,20 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// lookupSRV returns the best host and port for a service.
-func (o Options) lookupSRV(ctx context.Context, service, domain string) (string, error) {
+// lookupSRV returns the host and port of the best record for a service.
+func (o Options) lookupSRV(ctx context.Context, service, domain string) (host, port string, err error) {
 	_, records, err := o.resolver().LookupSRV(ctx, service, "tcp", domain)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, record := range records {
 		target := strings.ToLower(strings.TrimSuffix(record.Target, "."))
 		// A target of "." says the service isn't offered (RFC 2782).
-		if !hostnamePattern.MatchString(target) {
-			continue
+		if hostnamePattern.MatchString(target) {
+			return target, strconv.Itoa(int(record.Port)), nil
 		}
-		if record.Port == httpsPort {
-			return target, nil
-		}
-		return net.JoinHostPort(target, strconv.Itoa(int(record.Port))), nil
 	}
-	return "", errors.New("no usable SRV record")
+	return "", "", errors.New("no usable SRV record")
 }
 
 func emailDomain(email string) (string, error) {
