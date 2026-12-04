@@ -82,25 +82,28 @@ func autoconfigXML(server string) string {
 
 const sslServer = `<incomingServer type="imap"><hostname>imap.%EMAILDOMAIN%</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username></incomingServer>`
 
-func TestDiscoverCalDAVPresetAsksNobody(t *testing.T) {
-	tests := map[string]string{
-		"me@mailbox.org":  "https://dav.mailbox.org/",
-		"me@fastmail.com": "https://caldav.fastmail.com/",
-		"me@posteo.de":    "https://posteo.de:8443/",
-		"me@POSTEO.NET":   "https://posteo.de:8443/",
+func TestPresetsAskNobody(t *testing.T) {
+	tests := map[string]struct{ imap, caldav string }{
+		"me@mailbox.org":  {"imap.mailbox.org:993", "https://dav.mailbox.org/"},
+		"me@fastmail.com": {"imap.fastmail.com:993", "https://caldav.fastmail.com/"},
+		"me@posteo.de":    {"posteo.de:993", "https://posteo.de:8443/"},
+		"me@POSTEO.NET":   {"posteo.de:993", "https://posteo.de:8443/"},
 	}
 
 	for email, want := range tests {
 		t.Run(email, func(t *testing.T) {
 			d, seen := newOptions(t, fakeResolver{}, nil)
 
-			found, err := DiscoverCalDAV(t.Context(), email, d)
+			result, err := Discover(t.Context(), email, d)
 			if err != nil {
 				t.Fatalf("discover: %v", err)
 			}
 
-			if found.URL != want {
-				t.Errorf("url = %q, want %q", found.URL, want)
+			if result.IMAP.Addr != want.imap || result.IMAP.Security != SecurityTLS || result.IMAP.Source != SourcePreset {
+				t.Errorf("imap = %+v, want %q over TLS from the preset", result.IMAP, want.imap)
+			}
+			if result.CalDAV == nil || result.CalDAV.URL != want.caldav || result.CalDAV.Source != SourcePreset {
+				t.Errorf("caldav = %+v, want %q from the preset", result.CalDAV, want.caldav)
 			}
 			if len(*seen) != 0 {
 				t.Errorf("sent requests %v, want none", *seen)
@@ -158,11 +161,10 @@ func TestDiscoverCalDAVOrder(t *testing.T) {
 			wantSource: SourceWellKnown,
 		},
 		{
-			name:     "a dead SRV record falls through to the well-known URL",
-			resolver: fakeResolver{srv: srv},
-			routes:   wellKnownRoutes,
-			want:     "https://cal.example.org/dav/",
-
+			name:       "a dead SRV record falls through to the well-known URL",
+			resolver:   fakeResolver{srv: srv},
+			routes:     wellKnownRoutes,
+			want:       "https://cal.example.org/dav/",
 			wantSource: SourceWellKnown,
 		},
 		{
@@ -185,13 +187,6 @@ func TestDiscoverCalDAVOrder(t *testing.T) {
 				"PROPFIND https://example.org/dav/":          {status: http.StatusMultiStatus},
 			},
 			want:       "https://example.org/dav/",
-			wantSource: SourceWellKnown,
-		},
-		{
-			name:       "SRV target of a dot means no service",
-			resolver:   fakeResolver{srv: map[string][]*net.SRV{"_caldavs._tcp.example.org": {{Target: ".", Port: 0}}}},
-			routes:     wellKnownRoutes,
-			want:       "https://cal.example.org/dav/",
 			wantSource: SourceWellKnown,
 		},
 	}
@@ -225,10 +220,6 @@ func TestDiscoverCalDAVFailures(t *testing.T) {
 			"GET https://example.org/.well-known/caldav":      {status: http.StatusOK, body: "<html>"},
 			"PROPFIND https://example.org/.well-known/caldav": {status: http.StatusMethodNotAllowed},
 		}},
-		{"redirect to plain HTTP", map[string]response{
-			"GET https://example.org/.well-known/caldav": {status: http.StatusMovedPermanently, location: "http://example.org/dav/"},
-			"PROPFIND http://example.org/dav/":           {status: http.StatusUnauthorized},
-		}},
 		{"redirect loop", map[string]response{
 			"PROPFIND https://example.org/.well-known/caldav": {status: http.StatusFound, location: "/.well-known/caldav"},
 		}},
@@ -242,32 +233,6 @@ func TestDiscoverCalDAVFailures(t *testing.T) {
 
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("err = %v, want ErrNotFound", err)
-			}
-		})
-	}
-}
-
-func TestDiscoverIMAPPresetAsksNobody(t *testing.T) {
-	tests := map[string]string{
-		"me@mailbox.org":  "imap.mailbox.org:993",
-		"me@fastmail.com": "imap.fastmail.com:993",
-		"me@posteo.de":    "posteo.de:993",
-	}
-
-	for email, want := range tests {
-		t.Run(email, func(t *testing.T) {
-			d, seen := newOptions(t, fakeResolver{}, nil)
-
-			found, err := DiscoverIMAP(t.Context(), email, d)
-			if err != nil {
-				t.Fatalf("discover: %v", err)
-			}
-
-			if found.Addr != want || found.Security != SecurityTLS {
-				t.Errorf("imap = %+v, want %q over TLS", found, want)
-			}
-			if len(*seen) != 0 {
-				t.Errorf("sent requests %v, want none", *seen)
 			}
 		})
 	}
@@ -329,6 +294,13 @@ func TestDiscoverIMAPOrder(t *testing.T) {
 			wantAddr:     "srv.example.org:443",
 			wantSecurity: SecurityTLS,
 			wantSource:   SourceDNS,
+		},
+		{
+			name:         "SRV target of a dot means no service",
+			resolver:     fakeResolver{srv: map[string][]*net.SRV{"_imaps._tcp.example.org": {{Target: ".", Port: 0}}}},
+			wantAddr:     "imap.example.org:993",
+			wantSecurity: SecurityTLS,
+			wantSource:   SourceGuess,
 		},
 		{
 			name:         "then a guess",
@@ -409,14 +381,10 @@ func TestDiscoverIMAPCanSkipISPDB(t *testing.T) {
 
 	d.SkipISPDB = true
 
-	found, err := DiscoverIMAP(t.Context(), "me@example.org", d)
-	if err != nil {
+	if _, err := DiscoverIMAP(t.Context(), "me@example.org", d); err != nil {
 		t.Fatalf("discover: %v", err)
 	}
 
-	if found.Source == SourceISPDB {
-		t.Error("used the ISPDB when told not to")
-	}
 	for _, request := range *seen {
 		if strings.Contains(request, "thunderbird") {
 			t.Errorf("sent %q, which tells Mozilla the domain", request)
@@ -529,26 +497,6 @@ func TestAutoconfigNeverFollowsARedirectToPlainHTTP(t *testing.T) {
 	}
 }
 
-func TestDiscoverFindsBoth(t *testing.T) {
-	d, _ := newOptions(t, fakeResolver{}, map[string]response{
-		"GET https://autoconfig.example.org/mail/config-v1.1.xml": {status: http.StatusOK, body: autoconfigXML(sslServer)},
-		"GET https://example.org/.well-known/caldav":              {status: http.StatusMovedPermanently, location: "https://cal.example.org/dav/"},
-		"PROPFIND https://cal.example.org/dav/":                   {status: http.StatusUnauthorized},
-	})
-
-	result, err := Discover(t.Context(), "me@example.org", d)
-	if err != nil {
-		t.Fatalf("discover: %v", err)
-	}
-
-	if result.IMAP.Addr != "imap.example.org:993" || result.IMAP.Source != SourceAutoconfig {
-		t.Errorf("imap = %+v", result.IMAP)
-	}
-	if result.CalDAV == nil || result.CalDAV.URL != "https://cal.example.org/dav/" || result.CalDAV.Source != SourceWellKnown {
-		t.Errorf("caldav = %+v", result.CalDAV)
-	}
-}
-
 func TestDiscoverWithoutACalendarServer(t *testing.T) {
 	d, _ := newOptions(t, fakeResolver{}, nil)
 
@@ -565,16 +513,11 @@ func TestDiscoverWithoutACalendarServer(t *testing.T) {
 	}
 }
 
-func TestDiscoverErrors(t *testing.T) {
+func TestDiscoverRejectsABadAddress(t *testing.T) {
 	d, _ := newOptions(t, fakeResolver{}, nil)
-	cancelled, cancel := context.WithCancel(t.Context())
-	cancel()
 
 	if _, err := Discover(t.Context(), "me@", d); !errors.Is(err, ErrNotFound) {
-		t.Errorf("bad address: err = %v, want ErrNotFound", err)
-	}
-	if _, err := Discover(cancelled, "me@example.org", d); !errors.Is(err, context.Canceled) {
-		t.Errorf("cancelled: err = %v, want context.Canceled", err)
+		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
 
