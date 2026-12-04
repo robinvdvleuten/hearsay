@@ -224,6 +224,9 @@ func TestDiscoverCalDAVFailures(t *testing.T) {
 		{"redirect loop", map[string]response{
 			"PROPFIND https://example.org/.well-known/caldav": {status: http.StatusFound, location: "/.well-known/caldav"},
 		}, "too many redirects"},
+		{"a redirect without a Location is an answer", map[string]response{
+			"PROPFIND https://example.org/.well-known/caldav": {status: http.StatusMovedPermanently},
+		}, "not a DAV server: status 301"},
 	}
 
 	for _, tt := range tests {

@@ -94,7 +94,8 @@ func (o Options) davEndpoint(ctx context.Context, start string) (string, error) 
 	return "", errors.New("too many redirects")
 }
 
-// probe sends one request and reports where a redirect points, if it does.
+// probe sends one request and reports where a redirect points, if it does. A
+// 3xx without a Location header is a final answer, as net/http treats it.
 func (o Options) probe(ctx context.Context, method, target string) (int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
@@ -110,10 +111,11 @@ func (o Options) probe(ctx context.Context, method, target string) (int, string,
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+	header := resp.Header.Get("Location")
+	if resp.StatusCode < 300 || resp.StatusCode >= 400 || header == "" {
 		return resp.StatusCode, "", nil
 	}
-	location, err := req.URL.Parse(resp.Header.Get("Location"))
+	location, err := req.URL.Parse(header)
 	if err != nil {
 		return 0, "", err
 	}
