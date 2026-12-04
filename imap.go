@@ -122,8 +122,8 @@ func parseAutoconfig(data []byte, email string) (IMAP, bool) {
 		default:
 			continue
 		}
-		host := strings.ToLower(expand.Replace(server.Hostname))
-		if server.Type != "imap" || !hostnamePattern.MatchString(host) || server.Port < 1 || server.Port > 65535 {
+		host, ok := hostname(expand.Replace(server.Hostname))
+		if server.Type != "imap" || !ok || server.Port < 1 || server.Port > 65535 {
 			continue
 		}
 		return IMAP{

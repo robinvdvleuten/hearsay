@@ -173,9 +173,8 @@ func (o Options) lookupSRV(ctx context.Context, service, domain string) (host, p
 		return "", "", err
 	}
 	for _, record := range records {
-		target := strings.ToLower(strings.TrimSuffix(record.Target, "."))
 		// A target of "." says the service isn't offered (RFC 2782).
-		if hostnamePattern.MatchString(target) {
+		if target, ok := hostname(strings.TrimSuffix(record.Target, ".")); ok {
 			return target, strconv.Itoa(int(record.Port)), nil
 		}
 	}
@@ -183,10 +182,16 @@ func (o Options) lookupSRV(ctx context.Context, service, domain string) (host, p
 }
 
 func emailDomain(email string) (string, error) {
-	_, domain, ok := strings.Cut(email, "@")
-	domain = strings.ToLower(domain)
-	if !ok || !hostnamePattern.MatchString(domain) {
+	_, domain, _ := strings.Cut(email, "@")
+	domain, ok := hostname(domain)
+	if !ok {
 		return "", fmt.Errorf("servers for %q %w", email, ErrNotFound)
 	}
 	return domain, nil
+}
+
+// hostname lowercases name and reports whether it is a usable DNS name.
+func hostname(name string) (string, bool) {
+	name = strings.ToLower(name)
+	return name, hostnamePattern.MatchString(name)
 }
