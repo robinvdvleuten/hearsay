@@ -12,8 +12,9 @@ import (
 const wellKnownCalDAV = "/.well-known/caldav"
 
 // DiscoverCalDAV tries a preset, then DNS (RFC 6764), then the domain's
-// well-known URL. It returns an error wrapping ErrNotFound when none of them
-// leads to a server that answers WebDAV.
+// well-known URL. When none of them leads to a server that answers WebDAV, it
+// returns an error that matches ErrNotFound with errors.Is and also joins why
+// each source failed, so errors.As can find, say, a *net.DNSError.
 func DiscoverCalDAV(ctx context.Context, email string, opts Options) (CalDAV, error) {
 	domain, err := emailDomain(email)
 	if err != nil {
@@ -23,16 +24,22 @@ func DiscoverCalDAV(ctx context.Context, email string, opts Options) (CalDAV, er
 		return CalDAV{URL: p.caldav, Source: SourcePreset}, nil
 	}
 
-	if base, err := opts.caldavFromDNS(ctx, domain); err == nil {
+	base, dnsErr := opts.caldavFromDNS(ctx, domain)
+	if dnsErr == nil {
 		return CalDAV{URL: base, Source: SourceDNS}, nil
 	}
-	if base, err := opts.davEndpoint(ctx, "https://"+domain+wellKnownCalDAV); err == nil {
+	base, wellKnownErr := opts.davEndpoint(ctx, "https://"+domain+wellKnownCalDAV)
+	if wellKnownErr == nil {
 		return CalDAV{URL: base, Source: SourceWellKnown}, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return CalDAV{}, err
 	}
-	return CalDAV{}, fmt.Errorf("CalDAV server for %s %w", domain, ErrNotFound)
+	return CalDAV{}, errors.Join(
+		fmt.Errorf("CalDAV server for %s %w", domain, ErrNotFound),
+		fmt.Errorf("DNS: %w", dnsErr),
+		fmt.Errorf("well-known URL: %w", wellKnownErr),
+	)
 }
 
 func (o Options) caldavFromDNS(ctx context.Context, domain string) (string, error) {

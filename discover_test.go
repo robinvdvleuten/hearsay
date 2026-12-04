@@ -214,15 +214,16 @@ func TestDiscoverCalDAVFailures(t *testing.T) {
 	tests := []struct {
 		name   string
 		routes map[string]response
+		reason string // why the well-known URL failed
 	}{
-		{"nothing there", nil},
+		{"nothing there", nil, "not a DAV server: status 404"},
 		{"an ordinary website answers everything", map[string]response{
 			"GET https://example.org/.well-known/caldav":      {status: http.StatusOK, body: "<html>"},
 			"PROPFIND https://example.org/.well-known/caldav": {status: http.StatusMethodNotAllowed},
-		}},
+		}, "not a DAV server: status 405"},
 		{"redirect loop", map[string]response{
 			"PROPFIND https://example.org/.well-known/caldav": {status: http.StatusFound, location: "/.well-known/caldav"},
-		}},
+		}, "too many redirects"},
 	}
 
 	for _, tt := range tests {
@@ -233,6 +234,12 @@ func TestDiscoverCalDAVFailures(t *testing.T) {
 
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("err = %v, want ErrNotFound", err)
+			}
+			if dnsErr := (*net.DNSError)(nil); !errors.As(err, &dnsErr) {
+				t.Errorf("err = %v, want it to carry the DNS failure", err)
+			}
+			if err == nil || !strings.Contains(err.Error(), "well-known URL: "+tt.reason) {
+				t.Errorf("err = %v, want the well-known URL to fail with %q", err, tt.reason)
 			}
 		})
 	}

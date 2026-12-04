@@ -55,7 +55,8 @@ const DefaultTimeout = 5 * time.Second
 const maxHops = 5
 
 // ErrNotFound means no source knew the service, or the email address has no
-// domain that could be looked up.
+// domain that could be looked up. Check for it with errors.Is: the error
+// returned may join it with why each source failed.
 var ErrNotFound = errors.New("could not be discovered")
 
 var hostnamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)

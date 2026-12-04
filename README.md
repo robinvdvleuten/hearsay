@@ -49,7 +49,7 @@ imap, err := hearsay.DiscoverIMAP(ctx, email, opts)
 caldav, err := hearsay.DiscoverCalDAV(ctx, email, opts)
 ```
 
-`DiscoverCalDAV` returns an error wrapping `ErrNotFound` when it finds no server that answers WebDAV.
+`DiscoverCalDAV` returns an error wrapping `ErrNotFound` when it finds no server that answers WebDAV. Check it with `errors.Is`; the same error also joins why each source failed, so the message says why and `errors.As` can reach, for example, the `*net.DNSError`.
 
 **Options.** The zero value uses the system's DNS and HTTP. Set `Resolver` or `Transport` to send lookups elsewhere, `SkipISPDB` to leave out Mozilla's ISPDB, and `Timeout` to change the five-second limit on each HTTP request. DNS lookups are bounded by the context.
 
