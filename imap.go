@@ -12,6 +12,11 @@ import (
 	"strings"
 )
 
+const (
+	implicitTLSPort    = "993"
+	maxAutoconfigBytes = 1 << 20
+)
+
 // DiscoverIMAP tries a preset, the provider's autoconfig file, Mozilla's ISPDB
 // unless Options.SkipISPDB is set, DNS (RFC 6186), and finally guesses
 // imap.<domain> on port 993. So it finds something for any valid domain, and
@@ -22,7 +27,7 @@ func DiscoverIMAP(ctx context.Context, email string, opts Options) (IMAP, error)
 		return IMAP{}, err
 	}
 	if p, ok := presets[domain]; ok {
-		return IMAP{Addr: p.imapAddr, Security: SecurityTLS, Source: SourcePreset}, nil
+		return IMAP{Addr: net.JoinHostPort(p.imapHost, implicitTLSPort), Security: SecurityTLS, Source: SourcePreset}, nil
 	}
 
 	sources := []struct {

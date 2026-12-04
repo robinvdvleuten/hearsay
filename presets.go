@@ -1,17 +1,16 @@
 package hearsay
 
-// preset holds the servers of a provider whose servers are known. Its IMAP
-// server uses implicit TLS. Self-hosted servers need none, because they answer
-// at their well-known URL.
+// preset holds the servers of a provider whose servers are known.
+// Self-hosted servers need none, because they answer at their well-known URL.
 type preset struct {
-	imapAddr string
+	imapHost string
 	caldav   string
 }
 
 var (
-	mailboxOrg = preset{imapAddr: "imap.mailbox.org:993", caldav: "https://dav.mailbox.org/"}
-	fastmail   = preset{imapAddr: "imap.fastmail.com:993", caldav: "https://caldav.fastmail.com/"}
-	posteo     = preset{imapAddr: "posteo.de:993", caldav: "https://posteo.de:8443/"}
+	mailboxOrg = preset{imapHost: "imap.mailbox.org", caldav: "https://dav.mailbox.org/"}
+	fastmail   = preset{imapHost: "imap.fastmail.com", caldav: "https://caldav.fastmail.com/"}
+	posteo     = preset{imapHost: "posteo.de", caldav: "https://posteo.de:8443/"}
 )
 
 // presets maps email domains to providers. Customers' own domains aren't here,

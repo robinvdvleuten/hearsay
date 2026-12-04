@@ -52,11 +52,7 @@ const (
 // DefaultTimeout bounds each HTTP request when Options.Timeout is zero.
 const DefaultTimeout = 5 * time.Second
 
-const (
-	maxHops            = 5
-	maxAutoconfigBytes = 1 << 20
-	implicitTLSPort    = "993"
-)
+const maxHops = 5
 
 // ErrNotFound means no source knew the service, or the email address has no
 // domain that could be looked up.
